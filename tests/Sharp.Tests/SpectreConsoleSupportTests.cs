@@ -298,6 +298,106 @@ public class SpectreConsoleSupportTests
             .ShouldBeEmpty();
     }
 
+    [Fact]
+    public void ImplicitUsings_TrueValue_IsEnabled()
+    {
+        var root = TempRoot(nameof(ImplicitUsings_TrueValue_IsEnabled));
+
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Implicit.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <ImplicitUsings>true</ImplicitUsings>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(root, "Worker.cs"), """
+                public static class Worker
+                {
+                    public static async Task<int> CountAsync()
+                    {
+                        var values = new List<int> { 1, 2, 3 };
+                        await Task.Delay(1);
+                        return values.Count;
+                    }
+                }
+                """);
+
+            var build = SharpCompiler.Build(root);
+
+            build.Success.ShouldBeTrue(build.Errors);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    [Fact]
+    public void InternalsVisibleTo_AssemblyNameToken_IsExpanded()
+    {
+        var root = TempRoot(nameof(InternalsVisibleTo_AssemblyNameToken_IsExpanded));
+
+        try
+        {
+            var libraryDirectory = Path.Combine(root, "Library");
+            var testsDirectory = Path.Combine(root, "Library.Tests");
+            Directory.CreateDirectory(libraryDirectory);
+            Directory.CreateDirectory(testsDirectory);
+
+            File.WriteAllText(Path.Combine(libraryDirectory, "Library.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <InternalsVisibleTo Include="$(AssemblyName).Tests" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(libraryDirectory, "Secret.cs"), """
+                namespace Fixture;
+
+                internal static class Secret
+                {
+                    public static int Value => 42;
+                }
+                """);
+
+            File.WriteAllText(Path.Combine(testsDirectory, "Library.Tests.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="../Library/Library.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            File.WriteAllText(Path.Combine(testsDirectory, "Probe.cs"), """
+                using Fixture;
+
+                public static class Probe
+                {
+                    public static int Value => Secret.Value;
+                }
+                """);
+
+            var build = SharpCompiler.Build(testsDirectory);
+
+            build.Success.ShouldBeTrue(build.Errors);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
     private static void WriteVersionedProject(string projectPath, string langVersion) =>
         File.WriteAllText(projectPath, $"""
             <Project Sdk="Microsoft.NET.Sdk">
