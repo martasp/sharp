@@ -15,7 +15,7 @@
     <WarningsAsErrors>Nullable</WarningsAsErrors>
 
     <!-- Single source of truth for Sharp's version. The release workflow overrides it with -p:Version. -->
-    <Version>0.3.1</Version>
+    <Version>0.3.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <!-- PublishAot bakes IsDynamicCodeSupported=false into the runtimeconfig even for ordinary
