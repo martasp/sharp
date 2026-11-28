@@ -63,6 +63,39 @@ public class DirectoryBuildPropsTests
     }
 
     [Theory]
+    [InlineData("enable", true)]
+    [InlineData("true", true)]
+    [InlineData("TRUE", true)]
+    [InlineData("disable", false)]
+    [InlineData("false", false)]
+    public void Evaluate_ImplicitUsings_AcceptsSdkValues(string value, bool expected)
+    {
+        var root = TempRoot("opencode-dbp-implicit-usings");
+
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Directory.Build.props"), $"""
+                <Project>
+                  <PropertyGroup>
+                    <ImplicitUsings>{value}</ImplicitUsings>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            var projectDir = Path.Combine(root, "A");
+            Directory.CreateDirectory(projectDir);
+
+            var result = BuildPropsEvaluator.Evaluate(projectDir);
+
+            result.ImplicitUsings.ShouldBe(expected);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("", false)]
     [InlineData("<EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>", true)]
     [InlineData("<EnableConfigurationBindingGenerator>false</EnableConfigurationBindingGenerator>", false)]

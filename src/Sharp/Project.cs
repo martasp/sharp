@@ -62,7 +62,7 @@ public class Project : IProject
         _resolvedPackagePaths ??= SharpUtils.ResolvePackagePaths(this);
 
     public bool ImplicitUsings =>
-        (XMLProject.PropertyGroup?.FirstOrDefault()?.ImplicitUsings?.Contains("enable") ?? false)
+        BuildPropsEvaluator.AreImplicitUsingsEnabled(XMLProject.PropertyGroup?.FirstOrDefault()?.ImplicitUsings)
         || BuildProps.ImplicitUsings;
 
     public string? TargetFramework => XMLProject.PropertyGroup?.FirstOrDefault()?.TargetFramework
@@ -267,17 +267,31 @@ public class Project : IProject
             : expanded.Replace('\\', Path.DirectorySeparatorChar);
     }
 
+    private string ExpandPropertyTokens(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+
+        var assemblyName = XMLProject.PropertyGroup?
+            .Select(group => group.AssemblyName)
+            .LastOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? ProjectName;
+
+        return value
+            .Replace("$(AssemblyName)", assemblyName, StringComparison.OrdinalIgnoreCase)
+            .Replace("$(MSBuildProjectName)", ProjectName, StringComparison.OrdinalIgnoreCase)
+            .Replace("$(ProjectName)", ProjectName, StringComparison.OrdinalIgnoreCase);
+    }
+
     public IEnumerable<string> InternalsVisibleToNames =>
         XMLProject.ItemGroup
             .SelectMany(item => item.InternalsVisibleTo)
-            .Select(item => item.Include ?? "")
+            .Select(item => ExpandPropertyTokens(item.Include))
             .Where(name => !string.IsNullOrEmpty(name))
             .Concat(XMLProject.ItemGroup
                 .SelectMany(item => item.AssemblyAttributes)
                 .Where(attr => string.Equals(attr.Include,
                     "System.Runtime.CompilerServices.InternalsVisibleTo",
                     StringComparison.OrdinalIgnoreCase))
-                .Select(attr => attr.Parameter1 ?? "")
+                .Select(attr => ExpandPropertyTokens(attr.Parameter1))
                 .Where(name => !string.IsNullOrEmpty(name)));
 
     public bool IsWebSdk => (XMLProject.Sdk ?? "").Split(';')
