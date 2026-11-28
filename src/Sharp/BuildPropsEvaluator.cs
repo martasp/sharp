@@ -75,8 +75,8 @@ public static class BuildPropsEvaluator
                     .FirstOrDefault();
             }
 
-            var implicitUsings = Expand(props.GetValueOrDefault("ImplicitUsings"), props)
-                .Contains("enable", StringComparison.OrdinalIgnoreCase);
+            var implicitUsings = AreImplicitUsingsEnabled(
+                Expand(props.GetValueOrDefault("ImplicitUsings"), props));
             var allowUnsafe = Expand(props.GetValueOrDefault("AllowUnsafeBlocks"), props)
                 .Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
             var useAppHost = !Expand(props.GetValueOrDefault("UseAppHost"), props)
@@ -311,4 +311,9 @@ public static class BuildPropsEvaluator
     }
 
     private static string? EmptyToNull(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    internal static bool AreImplicitUsingsEnabled(string? value) =>
+        value is not null
+        && (value.Contains("enable", StringComparison.OrdinalIgnoreCase)
+            || value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase));
 }
