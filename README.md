@@ -62,6 +62,7 @@ sharp <command> [target] [-- app args]
 |---|---|
 | `build` | compiles the target; identical output/exit code to `dotnet build` |
 | `run` | builds then launches the app from the project directory (apphost when present, else `dotnet <dll>`); applies `launchSettings.json` environment/profile settings like `dotnet run`, with `--launch-profile` / `--no-launch-profile`; forwards app args like `dotnet run` (everything after the target, and everything after `--`); propagates the app exit code |
+| `watch` | restart-on-change mode: watches source/project inputs (including transitive `ProjectReference`s and ancestor `Directory.Build.*`/`global.json`/`NuGet.config`), rebuilds, and restarts the app; reuses `run` launch settings and app-args handling; supports `--list`, `--quiet`, `--verbose`, `--trace`, `--project`, `--launch-profile`, `--no-launch-profile`, `--configuration`; does **not** preserve app state like hot reload |
 | `version` / `--version` | prints Sharp's version and the hosting SDK version (e.g. `Sharp 0.3.0 (.NET SDK 11.0.100)`) |
 | `help` / `-h` / `--help` | prints the .NET SDK's general help text; the SDK command list is annotated `[implemented]` / `[not implemented]` (derived from the command registry) and the header includes Sharp's version plus the hosting SDK version |
 | `sharp <target>` | legacy form, routed to `build` |
@@ -139,6 +140,23 @@ $ sharp run <repo>/tests/TestExampleProjects/HelloParityFixture
 Hello from Sharp!
 ```
 
+### Watch and restart on change
+
+```
+$ sharp watch --trace <repo>/tests/TestExampleProjects/HelloParityFixture
+sharp watch: restart-on-change; watching 1 project(s), 2 file(s).
+Build succeeded in 0.4s. Starting HelloParityFixture...
+Hello from Sharp!
+# edit a source file
+sharp watch: change .../HelloParityFixture/Program.cs
+Build succeeded in 0.4s. Starting HelloParityFixture...
+Hello from Sharp!
+```
+
+Use `sharp watch --list` to print the watched inputs without starting the watcher; the list matches
+`dotnet watch --list` for the parity fixture. Unsupported `dotnet watch` options fail with an explicit
+message instead of being silently ignored.
+
 ### A failing build (`error CS0103`, exit code 1)
 
 ```
@@ -177,7 +195,9 @@ Verify snapshots. `help` and `--version` deliberately add value: both report Sha
 list with `[implemented]`/`[not implemented]`, derived from the command registry rather than
 hardcoded. The parity is enforced by `CliCommandParityTests` and `CliComparisonTests`
 (side-by-side Verify snapshots for `build`, `run`, `--version`, `help`, and `build` over
-`.sln` / `.slnx` / `.csproj`, with and without a path).
+`.sln` / `.slnx` / `.csproj`, with and without a path). `watch --list` is compared with
+`dotnet watch --list`, and an integration test edits a temporary project and waits for the
+watcher to rebuild and restart it.
 
 See **`main.md`** for the feature/limitation matrix, the deps.json output-parity work, and the
 OrchardCore stress-test results. See **`PAYLOAD.md`** for how the embedded SDK payload is packaged
