@@ -199,7 +199,14 @@ public static class EmbeddedSdkRefs
                         File.WriteAllText(Path.Combine(staging, ExtractionMarkerName), cacheKey);
 
                         Directory.CreateDirectory(Path.GetDirectoryName(cacheDirectory)!);
-                        Directory.Move(staging, cacheDirectory);
+                        try
+                        {
+                            Directory.Move(staging, cacheDirectory);
+                        }
+                        catch (IOException) when (File.Exists(marker))
+                        {
+                            TryDeleteDirectory(staging);
+                        }
                     }
                     catch
                     {
