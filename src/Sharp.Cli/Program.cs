@@ -5,10 +5,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.Json;
 using static System.Console;
 
-// CLI command parity with the .NET SDK: `build`, `run`, `help`, `version`/`--version`.
+// CLI command parity with the .NET SDK: `build`, `run`, `watch`, `help`, `version`/`--version`.
 // Paths, positional arguments and flags seek the same behaviors as `dotnet`
 // (current-directory project search, exit codes, and the SDK's error/help texts).
 // Legacy bare-path invocation (`Sharp.Cli <folder>`) routes to `build`.
@@ -104,8 +103,8 @@ string HelpText()
 }
 
 var first = args.Length == 0 ? "help" : args[0];
-bool explicitCommand = first is "build" or "run" or "restore" or "clean" or "publish" or "help" or "version"
-    or "--version" or "-h" or "--help";
+bool explicitCommand = first is "build" or "run" or "watch" or "restore" or "clean" or "publish"
+    or "help" or "version" or "--version" or "-h" or "--help";
 if (!explicitCommand)
 {
     // Legacy bare-path invocation: `Sharp.Cli <folder|sln>` IS a build; the path stays in
@@ -125,6 +124,8 @@ switch (first)
         return BuildCommand(explicitCommand ? args.Skip(1).ToArray() : args);
     case "run":
         return RunCommand(args.Skip(1).ToArray());
+    case "watch":
+        return await RunWatchCommand(args.Skip(1).ToArray());
     case "restore":
         return await RestoreCommandAsync(args.Skip(1).ToArray());
     case "clean":
@@ -405,24 +406,35 @@ int RunCommand(string[] args)
     // Launch the freshly built app just like `dotnet run`: apphost when present, else `dotnet <dll>`.
     // `dotnet run` also starts the app with the project directory as its working directory, which is
     // what ASP.NET Core uses as the content root. Output streams and the exit code are inherited.
-    var appHost = Path.Combine(Path.GetDirectoryName(project.DllPathName) ?? ".", project.ProjectName);
-    var launcher = File.Exists(appHost) ? Path.GetFullPath(appHost) : "dotnet";
-    var launchArgs = File.Exists(appHost)
-        ? appArgs
-        : new[] { Path.GetFullPath(project.DllPathName) }.Concat(appArgs).ToArray();
-
-    var startInfo = new ProcessStartInfo
-    {
-        FileName = launcher,
-        WorkingDirectory = Path.GetFullPath(project.ProjectRootPath),
-        UseShellExecute = false,
-    };
-    ApplyLaunchSettings(startInfo, project.ProjectRootPath, launchProfile, noLaunchProfile);
-    foreach (var arg in launchArgs) startInfo.ArgumentList.Add(arg);
-    using var process = Process.Start(startInfo);
+    using var process = ApplicationLauncher.Start(project, appArgs, launchProfile, noLaunchProfile);
     if (process is null) return 1;
     process.WaitForExit();
     return process.ExitCode;
+}
+
+async Task<int> RunWatchCommand(string[] args)
+{
+    if (!WatchCommandLine.TryParse(args, out var options, out var error))
+    {
+        WriteLine(error);
+        return 1;
+    }
+
+    if (options.ShowHelp)
+    {
+        WriteLine(WatchCommandLine.HelpText);
+        return 0;
+    }
+    if (options.ShowVersion)
+    {
+        WriteLine($"Sharp {SharpVersion()} (.NET SDK {SdkVersion()})");
+        return 0;
+    }
+
+    var target = ResolveTargetOrFail(options.Path, checkRunnable: true);
+    if (target is null) return 1;
+
+    return await WatchRunner.Run(target, options);
 }
 
 async Task<int> RestoreCommandAsync(string[] args)
@@ -680,45 +692,6 @@ static (string? Path, string[] AppArgs, string? LaunchProfile, bool NoLaunchProf
         appArgs.Add(arg);
     }
     return (path, appArgs.ToArray(), launchProfile, noLaunchProfile);
-}
-
-static void ApplyLaunchSettings(
-    ProcessStartInfo startInfo, string projectRootPath, string? launchProfile, bool noLaunchProfile)
-{
-    if (noLaunchProfile) return;
-
-    var settingsPath = Path.Combine(projectRootPath, "Properties", "launchSettings.json");
-    if (!File.Exists(settingsPath)) return;
-
-    using var document = JsonDocument.Parse(File.ReadAllText(settingsPath));
-    if (!document.RootElement.TryGetProperty("profiles", out var profiles) ||
-        profiles.ValueKind != JsonValueKind.Object) return;
-
-    JsonElement profile;
-    if (!string.IsNullOrEmpty(launchProfile))
-    {
-        if (!profiles.TryGetProperty(launchProfile, out profile)) return;
-    }
-    else
-    {
-        profile = profiles.EnumerateObject().Select(item => item.Value).FirstOrDefault();
-        if (profile.ValueKind == JsonValueKind.Undefined) return;
-    }
-
-    if (profile.ValueKind != JsonValueKind.Object) return;
-
-    if (profile.TryGetProperty("environmentVariables", out var environmentVariables) &&
-        environmentVariables.ValueKind == JsonValueKind.Object)
-    {
-        foreach (var variable in environmentVariables.EnumerateObject())
-            startInfo.Environment[variable.Name] = variable.Value.ToString();
-    }
-
-    if (profile.TryGetProperty("applicationUrl", out var applicationUrl) &&
-        applicationUrl.ValueKind == JsonValueKind.String)
-    {
-        startInfo.Environment["ASPNETCORE_URLS"] = applicationUrl.GetString()!;
-    }
 }
 
 // Restore and clean report paths the way the SDK does: relative to the current directory.
