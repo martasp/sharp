@@ -65,6 +65,28 @@ The archived `experiment/pure-cache` prototype produced byte-identical output an
 generator/analyzer/emit work. Decide whether to land it, including eviction, concurrency, and
 cross-checkout keying.
 
+## LeanCIL verification for pure kernels (parked)
+
+Idea: use LeanCIL to verify that an LLM-generated optimized C# kernel computes the same result
+as a simple human-written reference kernel, then benchmark only verified candidates. This fits
+small, total, integer/bitwise kernels; it is not a code generator or optimizer.
+
+Parked after a spike against `SolutionBuild::TopologicalSort` and
+`NuGet.VersionResolver::CompareVersions`. Both were blocked: 79 and 9 admission blockers.
+LeanCIL supports only a narrow CIL subset (integer arithmetic, checked arrays/spans,
+reference-free structs, selected integer SIMD). It rejects collections, LINQ, closures,
+`System.Version`, strings, floating-point arithmetic, arbitrary external calls, and ordinary
+recursion. Version comparison was blocked at `System.Version`; the scheduler at
+`List<string>`/`SortedSet`/`Dictionary`/LINQ. LeanCIL also does not produce optimized code,
+prove optimality, or verify GPU shaders: it models CIL, not HLSL/SPIR-V or JIT output.
+
+Future spike, if the proof cost becomes acceptable: choose a fixed-point/integer
+graphics-adjacent kernel (procedural noise, tile culling, bit masks), write a simple CPU C#
+reference, verify LLM candidates against it with LeanCIL, then differential-test the GPU shader
+against the verified CPU oracle. Do not claim the shader itself is verified. Revisit when
+LeanCIL's supported subset or proof automation improves, or for a small, stable, high-value
+kernel where the equivalence proof is worth maintaining.
+
 ## Additional release targets
 
 Releases currently ship Linux x64 and Windows x64. Add Linux arm64, Windows arm64, and macOS
